@@ -9,7 +9,8 @@ observability
 mobile-app
 vehicle-pipeline
 vehicle-app
-third-party
+third-party/*
+!third-party/gfeature-java
 data-pipeline
 report-jobs
 *.log
