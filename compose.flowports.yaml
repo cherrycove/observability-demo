@@ -1,7 +1,7 @@
 # Opt-in overlay used with compose.yaml and compose.datakit.yaml.
 services:
   flowports:
-    image: observability-demo-flowports:0.5.13
+    image: observability-demo-flowports:1.0.0
     build:
       context: ./observability/flowports
       dockerfile: Dockerfile

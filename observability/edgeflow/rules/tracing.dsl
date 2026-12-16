@@ -12,7 +12,7 @@ schema tracing {
 
 tail "mall_demo_tail_sampling" on tracing {
   group by field.trace_id;
-  idle 5s max_wait 30s decision_ttl 2m;
+  idle 15s max_wait 45s decision_ttl 2m;
 
   keep when any(tag.status == "error");
   keep when any(field.duration > 1000000);

@@ -92,7 +92,9 @@
               "dataSource": "tracing_metrics",
               "filters": [],
               "groupBy": [],
-              "funcList": [],
+              "funcList": [
+                "sum"
+              ],
               "queryFuncs": [],
               "groupByTime": "",
               "fill": null,
@@ -155,7 +157,9 @@
               "dataSource": "tracing_metrics",
               "filters": [],
               "groupBy": [],
-              "funcList": [],
+              "funcList": [
+                "sum"
+              ],
               "queryFuncs": [],
               "groupByTime": "",
               "fill": null,
@@ -218,7 +222,9 @@
               "dataSource": "*",
               "filters": [],
               "groupBy": [],
-              "funcList": [],
+              "funcList": [
+                "sum"
+              ],
               "queryFuncs": [],
               "groupByTime": "",
               "fill": null,
@@ -281,7 +287,9 @@
               "dataSource": "*",
               "filters": [],
               "groupBy": [],
-              "funcList": [],
+              "funcList": [
+                "sum"
+              ],
               "queryFuncs": [],
               "groupByTime": "",
               "fill": null,

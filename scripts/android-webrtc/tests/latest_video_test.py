@@ -93,12 +93,56 @@ try:
     from aiortc.rtcrtpparameters import RTCRtpHeaderExtensionParameters, RTCRtpParameters
     from bridge import LatestTrack, convert_picture, WIDTH, HEIGHT, create_app
     from playout import PLAYOUT_URI, install
+    from packetization import RTP_PAYLOAD_MAX, install as install_packetization
 except ImportError:
     av = None
 
 
 @unittest.skipUnless(av, 'run in pinned latest-video venv for media tests')
 class MediaTests(unittest.IsolatedAsyncioTestCase):
+    async def test_video_payload_cap_preserves_vp8_fragments_and_wire_budget(self):
+        from aiortc.codecs.vpx import Vp8Encoder, VpxPayloadDescriptor
+        from aiortc.rtp import RtpPacket
+        install_packetization()
+        install()
+        mapping = HeaderExtensionsMap()
+        mapping.configure(RTCRtpParameters(headerExtensions=[
+            RTCRtpHeaderExtensionParameters(id=1, uri='urn:ietf:params:rtp-hdrext:sdes:mid'),
+            RTCRtpHeaderExtensionParameters(id=4, uri=PLAYOUT_URI),
+        ]))
+        encoded = bytes(range(256)) * 128
+        fragments = Vp8Encoder._packetize(encoded, picture_id=32767)
+        recovered = []
+        for i, payload in enumerate(fragments):
+            descriptor, data = VpxPayloadDescriptor.parse(payload)
+            self.assertEqual(descriptor.partition_start, int(i == 0))
+            self.assertLessEqual(len(payload), RTP_PAYLOAD_MAX)
+            recovered.append(data)
+            packet = RtpPacket(payload_type=97, sequence_number=i, timestamp=90000, ssrc=1)
+            packet.payload = payload
+            packet.extensions.mid = 'video'
+            # Include the larger 16-byte SRTP tag and IPv6 + UDP headers.
+            self.assertLessEqual(len(packet.serialize(mapping)) + 16 + 48, 1200)
+        self.assertEqual(b''.join(recovered), encoded)
+
+    async def test_h264_fragments_use_the_same_cap_and_preserve_nal(self):
+        from aiortc.codecs.h264 import H264Encoder, H264PayloadDescriptor
+        install_packetization()
+        nal = b'\x65' + bytes(range(256)) * 64
+        fragments = H264Encoder._packetize([nal])
+        recovered = []
+        for payload in fragments:
+            self.assertLessEqual(len(payload), RTP_PAYLOAD_MAX)
+            _, data = H264PayloadDescriptor.parse(payload)
+            recovered.append(data)
+        self.assertEqual(b''.join(recovered), b'\x00\x00\x00\x01' + nal)
+
+    async def test_packetization_rejects_unvalidated_dependency(self):
+        from unittest.mock import patch
+        with patch('packetization.version', return_value='2.0.0'):
+            with self.assertRaisesRegex(RuntimeError, 'Revalidate packetization'):
+                install_packetization()
+
     async def test_negotiated_playout_only(self):
         install()
         mapping = HeaderExtensionsMap()

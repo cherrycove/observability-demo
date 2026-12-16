@@ -103,7 +103,15 @@ for apk_path in "$@"; do
     grep -Fq -- '->deflate([BIII)I' <<<"${compressor_code}"
     resolver_code="$("${apk_analyzer}" dex code --class com.ft.sdk.sessionreplay.internal.recorder.PermanentIdResolver "${apk_path}")"
     grep -Fq 'Lcom/ft/sdk/FTViewPermanentIdResolver$Snapshot;' <<<"${resolver_code}"
-    echo "Final APK Replay compression and paired traversal patches verified: ${apk_path}"
+    view_db_code="$("${apk_analyzer}" dex code --class com.ft.sdk.garble.db.FTDBManager "${apk_path}")"
+    view_update_code="$(sed -n '/^\.method public updateViewExtraAttr(/,/^\.end method/p' <<<"${view_db_code}")"
+    grep -Fq -- '->moveToFirst()Z' <<<"${view_update_code}"
+    grep -Fq -- 'Landroid/content/ContentResolver;->update(' <<<"${view_update_code}"
+    if grep -Fq -- '->getInt(I)I' <<<"${view_update_code}"; then
+      echo "Rejected text View ID integer conversion in final APK: ${apk_path}" >&2
+      exit 1
+    fi
+    echo "Final APK Replay compression, traversal and View persistence patches verified: ${apk_path}"
   fi
   echo "Session Replay reflection and resource-upload ABI verified: ${apk_path}"
 done

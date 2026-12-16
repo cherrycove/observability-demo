@@ -1,0 +1,33 @@
+--- a/com/ft/sdk/garble/db/FTDBManager.java
++++ b/com/ft/sdk/garble/db/FTDBManager.java
+@@ -501,25 +501,17 @@
+             String selection = FTSQL.RUM_COLUMN_ID + "=?";
+             String[] selectionArgs = {viewId};
+ 
+-            Cursor cursor = contentProvider.query(uri, null, selection, selectionArgs, null);
+-            if (cursor != null && cursor.moveToFirst()) {
+-                int count = cursor.getInt(0);
+-
+-                if (count > 0) {
+-                    // Use ContentProvider's update method to update the extra attribute
++            // The first column is the TEXT View ID, not a COUNT(*) result.
++            // Test row existence without converting the ID to an integer.
++            try (Cursor cursor = contentProvider.query(uri, null, selection, selectionArgs, null)) {
++                if (cursor != null && cursor.moveToFirst()) {
+                     ContentValues contentValues = new ContentValues();
+                     contentValues.put(FTSQL.RUM_COLUMN_EXTRA_ATTR, attr);
+-
+                     int updatedRows = contentProvider.update(uri, contentValues, selection, selectionArgs);
+-                    if (updatedRows > 0) {
+-                        //LogUtils.d(TAG, "updateViewExtraAttr executed successfully via ContentProvider: " + viewId);
+-                    } else {
++                    if (updatedRows <= 0) {
+                         LogUtils.e(TAG, "updateViewExtraAttr executed failed via ContentProvider: " + viewId);
+                     }
+                 }
+-            }
+-            if (cursor != null) {
+-                cursor.close();
+             }
+         } catch (Exception e) {
+             LogUtils.d(TAG, LogUtils.getStackTraceString(e));

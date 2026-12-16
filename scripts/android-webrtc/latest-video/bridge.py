@@ -21,6 +21,7 @@ from idle import IdlePolicy, android_command, run_policy
 from frames import LatestSource
 from discovery import wait_for_emulator
 from playout import PLAYOUT_URI, install
+from packetization import RTP_PAYLOAD_MAX, install as install_packetization
 from config import VideoConfig
 
 LABELS = ('mouse', 'keyboard', 'touch')
@@ -275,7 +276,8 @@ def create_app(source, servers):
         return ws
 
     async def status(request):
-        return web.json_response({'sourceFrames': source.revision, 'captures': source.captures,
+        return web.json_response({'rtpPayloadMax': RTP_PAYLOAD_MAX,
+            'sourceFrames': source.revision, 'captures': source.captures,
             'lastPeer': last_peer, 'captureErrors': source.errors, 'sourceCaptureMs': source.latest.capture_ms if source.latest else None,
             'peers': len(peers), 'playoutNegotiated': [bool(peer.remoteDescription and PLAYOUT_URI in peer.remoteDescription.sdp) for peer in peers], 'tracks': [{'sent': track.sent, 'skipped': track.skipped,
                 'duplicates': track.duplicates, 'queueMs': track.queue_ms, 'copyMs': track.copy_ms}
@@ -308,6 +310,7 @@ def create_app(source, servers):
 
 async def main():
     install()
+    install_packetization()
     upstream = Path('/opt/mall-demo-webrtc/android-emulator-container-scripts/gateway/src/videobridge_gateway/proto')
     sys.path.insert(0, str(upstream))
     import emulator_controller_pb2 as ec

@@ -4,8 +4,8 @@ ARG TARGETARCH
 
 RUN set -eu; \
     case "$TARGETARCH" in \
-      amd64) sha256=fc1988add251a1e57dece2f255764d42364168f893cd08c9a8cc1c37efead0c2 ;; \
-      arm64) sha256=2b4166f178e1ca635fdf3083c16b805b5a5c82ea29a727d92fdc4b5609cf5685 ;; \
+      amd64) sha256=20dea21410eeaba302e0785194caf571075ae2a1b1ab44ed8c0c01df842ca92f ;; \
+      arm64) sha256=88473e915f1a965afe058a457a8e10d3ae23c2d552f87dd805e226204b57edbf ;; \
       *) echo "Unsupported FlowPorts architecture: $TARGETARCH" >&2; exit 1 ;; \
     esac; \
     apt-get update; \
@@ -14,7 +14,7 @@ RUN set -eu; \
     workdir="$(mktemp -d)"; \
     archive="$workdir/flowport.tar.gz"; \
     curl -fsSL --retry 3 -o "$archive" \
-      "https://flowport.pages.dev/releases/0.5.13/flowport_0.5.13_linux_${TARGETARCH}.tar.gz?build=ff8ab837d096c13f6185c7923dde1cf6b2ee0d4c"; \
+      "https://flowport.pages.dev/releases/1.0.0/flowport_1.0.0_linux_${TARGETARCH}.tar.gz?build=1c8b6294e873a0315a41296546622ad09b88ab43"; \
     printf '%s  %s\n' "$sha256" "$archive" | sha256sum -c -; \
     tar -xzf "$archive" -C "$workdir"; \
     binary="$(find "$workdir" -type f -name collectway -print -quit)"; \

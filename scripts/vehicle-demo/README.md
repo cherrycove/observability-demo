@@ -16,7 +16,9 @@
 
 车机页面使用现有 TURN 中继。核心功能与故障演练之外，完整 24 小时稳定性验收仍须单独完成。
 
-Android 36 默认会把请求的 2048 MiB 自动提高到 **2560 MiB**。当前车机显式使用 `-lowram -memory 2048`，客体实际约 1972 MiB，保留 1280×720 / 15 FPS。保留默认 SwiftShader 图形能力，仍须计入 QEMU、渲染和缓存开销，不能把 guest RAM 当作服务总内存。当前服务内存硬上限为 4096 MiB；客体 4 vCPU、宿主 `CPUQuota=400%`，最多使用原 8 核主机的一半 CPU。2 vCPU 与 200%/300% 配额试验持续出现启动 ANR；最终配置通过冷启动验证。主机可用内存连续 30 秒低于 2048 MiB，或新增组件发生 OOM 时，看门狗停止新增组件并写入 `capacity-stopped`，不停止商城。清除该文件前应重新评估容量。
+Android 36 默认会把请求的 2048 MiB 自动提高到 **2560 MiB**。安装器默认显式使用 `-lowram -memory 2048`，客体实际约 1972 MiB。2026-12-04 在本机重新核对商城负载后，通过 `/etc/systemd/system/vehicle-demo-emulator.service.d/30-memory-budget.conf` 将车机启动参数覆盖为 `-lowram -memory 1536`，客体实测约 1467 MiB；安装器默认值和 AVD 数据均保留。检查实际生效配置应使用 `systemctl cat vehicle-demo-emulator`，不能只看安装器或 AVD 的 `hw.ramSize`。
+
+车机保留 1280×720 / 15 FPS、SwiftShader、4 vCPU 和宿主 `CPUQuota=400%`，服务内存硬上限仍为 4096 MiB。QEMU、渲染和缓存也占用内存，不能把 guest RAM 当作服务总内存。2 vCPU 与 200%/300% 配额试验曾持续出现启动 ANR。主机可用内存连续 30 秒低于 2048 MiB，或新增组件发生 OOM 时，看门狗停止新增组件并写入 `capacity-stopped`，不停止商城。恢复前须核对同机负载、冷启动峰值及视频播放时的余量，再清除本次停机标记；保留看门狗的容量与 OOM 保护。
 
 EMQX 随附 Community License，当前单节点内部演示适用；集群、对外商业托管等用途需要另行核对授权。当前数据使用 ACK retained local PV，旧 GCP 仅保留受保护的迁移备份。迁移后的运行安装器检测 pipeline.json 中的 broker_ip，不再启动本地 Compose broker。
 

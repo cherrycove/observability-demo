@@ -190,7 +190,7 @@ def main():
         directory = Path(directory)
         with zipfile.ZipFile(WORK / 'ft-sdk-1.7.5-sources.jar') as z:
             original = z.read(ENTRY).decode()
-        patched = WORK / 'maven/com/cloudcare/ft/mobile/sdk/tracker/agent/ft-sdk/1.7.5-jankfix02/ft-sdk-1.7.5-jankfix02-sources.jar'
+        patched = WORK / 'maven/com/cloudcare/ft/mobile/sdk/tracker/agent/ft-sdk/1.7.5-replayflag01/ft-sdk-1.7.5-replayflag01-sources.jar'
         with zipfile.ZipFile(patched) as z:
             fixed = z.read(ENTRY).decode()
         files = dict(STUBS)

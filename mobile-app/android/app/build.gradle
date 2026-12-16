@@ -128,8 +128,8 @@ android {
         applicationId "com.malldemomobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 25
-        versionName "2.3.32"
+        versionCode 26
+        versionName "2.3.33"
         externalNativeBuild {
             cmake { arguments "-DDEMO_NATIVE_CRASH_ENABLED=${nativeCrashEnabled ? 'ON' : 'OFF'}" }
         }

@@ -15,10 +15,11 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / 'build/sdk-patch'
 GROUP = 'com/cloudcare/ft/mobile/sdk/tracker/agent'
-SDK_VERSION = '1.7.5-jankfix02'
+SDK_VERSION = '1.7.5-replayflag01'
 REPLAY_BASE_VERSION = '0.1.9-alpha03'
 REPLAY_VERSION = REPLAY_BASE_VERSION + '-jankfix01'
 SDK_SOURCE = 'com/ft/sdk/FTViewPermanentIdResolver.java'
+SDK_DB_SOURCE = 'com/ft/sdk/garble/db/FTDBManager.java'
 REPLAY_PREFIX = 'com/ft/sdk/sessionreplay/internal/recorder/'
 HASHES = {
     'ft-session-replay-0.1.9-alpha03.aar': '28b4f7c3c64a3852d4f7a2871a77cbc9d95082afab281e4324a0d07a1b20a2b6',
@@ -112,11 +113,14 @@ def main():
         stub = temp / 'stubs'
         stub.mkdir()
         (stub / 'UiThread.java').write_text('package androidx.annotation; public @interface UiThread {}')
+        (stub / 'NonNull.java').write_text('package androidx.annotation; public @interface NonNull {}')
         (stub / 'R.java').write_text('package com.ft.sdk.sessionreplay; public class R { public static class id { public static int ft_image_privacy; public static int ft_text_and_input_privacy; } }')
-        subprocess.run([javac, '--release', '8', '-d', str(stub), str(stub / 'UiThread.java'), str(stub / 'R.java')], check=True)
-        jar, sdk_manifest = build('ft-sdk', '1.7.5', SDK_VERSION, [SDK_SOURCE],
-            [SDK_SOURCE.replace('.java', '.class'), SDK_SOURCE.replace('.java', '$Snapshot.class')],
-            'permanent-id.patch', javac, [str(android_jar)], temp)
+        subprocess.run([javac, '--release', '8', '-d', str(stub),
+                        *[str(stub / name) for name in ['UiThread.java', 'NonNull.java', 'R.java']]], check=True)
+        jar, sdk_manifest = build('ft-sdk', '1.7.5', SDK_VERSION, [SDK_SOURCE, SDK_DB_SOURCE],
+            [SDK_SOURCE.replace('.java', '.class'), SDK_SOURCE.replace('.java', '$Snapshot.class'),
+             SDK_DB_SOURCE.replace('.java', '.class')],
+            ['permanent-id.patch', 'view-replay-attr.patch'], javac, [str(android_jar), str(stub)], temp)
         _, replay_manifest = build('ft-session-replay', REPLAY_BASE_VERSION, REPLAY_VERSION,
             [REPLAY_PREFIX + n + '.java' for n in ['PermanentIdResolver', 'SnapshotProducer']],
             [REPLAY_PREFIX + n + '.class' for n in ['PermanentIdResolver', 'SnapshotProducer']],

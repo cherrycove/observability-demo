@@ -31,6 +31,7 @@ cd android
 脚本对官方 AAR 和 sources.jar 做 SHA-256 校验，只编译/替换以下类：
 
 - `FTViewPermanentIdResolver` 与新增嵌套类 `Snapshot`。
+- `FTDBManager.updateViewExtraAttr` 的记录存在性判断及游标清理。
 - Replay 的 `PermanentIdResolver` 和 `SnapshotProducer`。
 - `BytesCompressor` 使用 alpha03 官方实现，不再打本地压缩补丁。
 
@@ -38,7 +39,7 @@ cd android
 仅编译用的桩，不进入输出 AAR；R 字段保留运行时读取，避免错误内联资源 ID。
 这不是全仓源码重建，未修改的 SDK 版本上报仍为 `1.7.5` / `0.1.9-alpha03`。
 
-本地 Maven 产物为 `ft-sdk:1.7.5-jankfix02` 和
+本地 Maven 产物为 `ft-sdk:1.7.5-replayflag01` 和
 `ft-session-replay:0.1.9-alpha03-jankfix01`，必须配套使用；init script 强制两者并
 检查产物存在。默认不加 `-I` 的构建仍用官方依赖，不修改共享 Gradle 缓存。
 `build/sdk-patch/manifest.json` 记录确切输入/输出哈希及变动类清单。
@@ -93,8 +94,35 @@ JVM 测试用官方原始源码作 oracle，对比路径和哈希，验证动态
 ## alpha03 基线升级
 
 当前从官方 Maven `0.1.9-alpha03` AAR、sources.jar 和 POM 构建，三者 SHA 固定。
-仅保留 Replay 永久 ID 快照遍历两类补丁，Agent 仍为 `1.7.5-jankfix02`；
+升级当时仅保留 Replay 永久 ID 快照遍历两类补丁，Agent 为 `1.7.5-jankfix02`；
 RN 样式/裁剪补丁仍由现有 RN 模块构建。上节 replayfix03 为 2.3.22 的历史方案，
 压缩补丁文件仅作历史参考，当前构建不应用。压缩回归同时运行官方 alpha03、
 当前补丁 AAR 和旧 0.1.8，保证 alpha03/补丁输出一致且旧缺陷确实可复现。
 官方 AAR 是发布基线，不以同版本名称的最新 Git HEAD 代替发布内容。
+
+## View 回放标记持久化修复（replayflag01）
+
+官方 1.7.5 的 `updateViewExtraAttr` 对 `SELECT *` 结果调用 `getInt(0)`，
+误把第一列 TEXT `id` 当作记录数。字母开头、零前缀或整数溢出的 View ID
+可能被判为无记录，内存中的 `session_has_replay=true` 无法写入 SQLite。
+因此 Error 可以有回放标记，而从数据库生成的 View 汇总仍缺标记。
+
+`view-replay-attr.patch` 改为检查 `moveToFirst()`，并用 try-with-resources
+关闭游标。保持参数化 ID 条件、属性内容和采样语义；不人工补写云端标记。
+此 Agent 包含原 jankfix02 全部修复，Replay 仍为 alpha03-jankfix01。
+
+真实 Android 回归（独立进程、内存数据库，无遥测上传）：
+
+```bash
+python3 scripts/build-replay-view-flag-check.py --variant official --output /tmp/view-flag-official
+python3 scripts/build-replay-view-flag-check.py --variant patched --output /tmp/view-flag-patched
+adb push /tmp/view-flag-official/classes.dex /data/local/tmp/view-flag-official.dex
+adb push /tmp/view-flag-patched/classes.dex /data/local/tmp/view-flag-patched.dex
+adb shell CLASSPATH=/data/local/tmp/view-flag-official.dex app_process /system/bin ReplayViewFlagCheck official
+adb shell CLASSPATH=/data/local/tmp/view-flag-patched.dex app_process /system/bin ReplayViewFlagCheck patched
+```
+
+Fixture 需要 Android API 29+，不改变 APK 最低 API 24。它执行实际 AAR 中的
+数据库方法和 Android SQLiteCursor，比较数字/字母/零/溢出 ID，并检查重复
+更新、参数转义、缺失 ID、异常后的数据及游标关闭。最终 APK gate 还检查
+该方法保留 update/moveToFirst，且没有 `Cursor.getInt`。历史漏标不会自动回填。

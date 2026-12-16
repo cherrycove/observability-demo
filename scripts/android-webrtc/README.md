@@ -171,6 +171,14 @@ image, with 30/10 Hz active/idle capture and no capture after the last disconnec
 `latest-video-stats` exposes queue/capture timings and playout negotiation.
 Play-out delay is best effort, so network delay must be reported separately.
 
+The version-pinned `packetization.py` adapter caps VP8/H264 RTP codec payloads
+at 1000 bytes, leaving headroom for RTP extensions, SRTP and network headers.
+It changes this Python process only; never edit the shared venv's packages.
+`latest-video-stats.rtpPayloadMax` reports the cap. When ICE connects but no
+first frame decodes, inspect loss/NACK/PLI and UDP packet sizes before extending
+the fallback timer. See the [GCP validation record](../../docs/deployments/android-video-latency-gcp-20261127.md)
+for the packet-size comparison, measured results and scoped rollback.
+
 Rollback: restore the backed-up player entrypoint and workbench image, or set
 `latestVideo=0` in the configured player URL. Restore Caddy if removing the
 service. Do not replace the gateway venv or broaden the Emulator allowlist.
