@@ -29,7 +29,7 @@ class PaymentController {
   private final int strictRiskBurnMs;
 
   PaymentController(FaultState faultState, int slowMs, int cpuBurnMs) {
-    this(faultState, PaymentRiskFlagService.disabled(), slowMs, cpuBurnMs, 650);
+    this(faultState, PaymentRiskFlagService.disabled(), slowMs, cpuBurnMs, 1200);
   }
 
   @Autowired
@@ -38,7 +38,7 @@ class PaymentController {
       PaymentRiskFlagService riskFlagService,
       @Value("${fault.payment-slow-ms:1800}") int slowMs,
       @Value("${fault.payment-cpu-burn-ms:1500}") int cpuBurnMs,
-      @Value("${feature-flags.payment-strict-burn-ms:650}") int strictRiskBurnMs) {
+      @Value("${feature-flags.payment-strict-burn-ms:1200}") int strictRiskBurnMs) {
     this.faultState = faultState;
     this.riskFlagService =
         riskFlagService == null ? PaymentRiskFlagService.disabled() : riskFlagService;

@@ -9,7 +9,7 @@
 | 场景 | Flag Key | 类型 | SDK 渠道 | 接入位置 | 核心行为 |
 | --- | --- | --- | --- | --- | --- |
 | **场景 1：购物车智能自动选券** | `checkout.auto_coupon` | `Boolean` | 客户端（Web） | `shop.html` + `assets/gfeature-web.min.js` | `false`：原有常规结算；<br>`true`（1 本书）：自动立减 ¥15 并正常下单；<br>`true`（≥ 2 种书）：模拟“满减券 + 折扣券叠加冲突”，抛出 `AutoCouponStackingError` 上报 RUM Error 且阻止支付发出；同时上报曝光 `gfeature_flag_exposure` 与转化 `checkout_submit` / `checkout_success` |
-| **场景 2：支付风控策略路由** | `payment.risk_strategy` | `String` | 服务端（Java） | `payment-service` (`PaymentRiskFlagService` / `PaymentController`) | `legacy`：常规 80~180ms 支付；<br>`fast_vip`：VIP 极速通道（20~50ms）；<br>`strict_v2`：运行新版 CPU 风控引擎（约 650ms，直观体现在 APM 耗时与 CPU Profile）；<br>`strict_v2_reject`：拦截支付返回 HTTP 422 |
+| **场景 2：支付风控策略路由** | `payment.risk_strategy` | `String` | 服务端（Java） | `payment-service` (`PaymentRiskFlagService` / `PaymentController`) | `legacy`：常规 80~180ms 支付；<br>`fast_vip`：VIP 极速通道（20~50ms，命中 EdgeFlow VIP 100% 保留）；<br>`strict_v2`：运行新版 CPU 风控引擎（约 1200ms，跨过 EdgeFlow 1s 慢链路阈值 100% 保留，直观体现在 APM 耗时与 CPU Profile）；<br>`strict_v2_reject`：拦截支付返回 HTTP 422 |
 
 两个场景均直接复用 Demo 已有登录身份（无需建新账号）：
 
@@ -110,7 +110,7 @@ helm upgrade --install demo charts/observability-demo \
    - 回到商城重新进入购物车（或刷新）→ 自动选券立即退回手动结算，2 本书顺利完成下单；同时控制台保留原有规则和灰度阶段，随时可「解除覆盖」。
 4. **服务端动态风控 & APM / 指标联动**：
    - 用 `demo-reader-003`（VIP）下单 → 响应与 DDTrace Span Tag 显示 `payment.risk_strategy=fast_vip`（约 20~50ms）；
-   - 用 `demo-reader-001`（Standard）加购金额 ≥ ¥150（`amount_cent >= 15000`）下单 → 命中 `strict_v2`，APM 耗时明显升至 ~650ms 且 CPU Profile 可见 `PaymentRiskEngine` 热点；
+   - 用 `demo-reader-001`（Standard）加购金额 ≥ ¥150（`amount_cent >= 15000`）下单 → 命中 `strict_v2`，APM 耗时明显升至 ~1200ms（自动跨过 EdgeFlow 1s 尾采样阈值 100% 保留）且 CPU Profile 可见 `PaymentRiskEngine` 热点；
    - 在 `payment.risk_strategy` 详情页 **指标与影响** 查看服务端 `gfeature.evaluations` 变体分布，并用 **强制覆盖 → `legacy`** 或 **版本历史回滚** 让支付延迟瞬间回落。
 5. **A/B 权重转化追踪**：
    - 将 `checkout.auto_coupon` 改为 50% / 50% 权重（单本下单），在 RUM Action 中对比 `gfeature_flag_exposure` 与 `gfeature_tracking`（`gfeature_event_name=checkout_success`）按 `gfeature_flag_auto_coupon_variant` 分组的转化表现。

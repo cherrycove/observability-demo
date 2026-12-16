@@ -2362,13 +2362,16 @@
             stackingMessage,
           );
         }
-        return {
+        const stackingResult = {
           ok: false,
           aborted: true,
           httpStatus: 0,
           body: { error: 'auto_coupon_stacking_error', message: stackingMessage },
           traceId: '',
+          rum: currentRumCorrelation(),
         };
+        if (notifyParent) postToParent('order-result', stackingResult);
+        return stackingResult;
       }
 
       const { headers, bizRequestId, keyRequest } = buildHeaders();
@@ -2451,8 +2454,9 @@
           bookTitles: cart.titles,
           quantities: cart.quantities,
           quantity: cart.totalCopies,
-          amountCent: cart.amountCent,
+          amountCent: payload.amountCent,
           traceId: traceInfo.traceId || '',
+          rum: currentRumCorrelation(),
         };
         if (notifyParent) postToParent('order-result', result);
         log(t('shopLogSubmit', { status: response.status, body: shortJson(body) }), {
@@ -2497,8 +2501,9 @@
           bookTitles: cart.titles,
           quantities: cart.quantities,
           quantity: cart.totalCopies,
-          amountCent: cart.amountCent,
+          amountCent: payload.amountCent,
           traceId: traceInfo.traceId || '',
+          rum: currentRumCorrelation(),
         };
         if (notifyParent) postToParent('order-result', result);
         log(t('shopLogSubmitFailed', { message: error.message }), {
@@ -2563,6 +2568,7 @@
             traceIds,
             orderIds: results.map((item) => item.body?.orderId).filter(Boolean),
           },
+          rum: currentRumCorrelation(),
           product: cart.productLabel,
           sku: ORDER_BACKEND_SKU,
           bookIds: cart.bookIds,

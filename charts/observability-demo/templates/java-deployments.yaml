@@ -332,7 +332,7 @@ spec:
             - name: GFEATURE_PAYMENT_RISK_FLAG_KEY
               value: {{ $.Values.featureFlags.paymentRiskFlagKey | default "payment.risk_strategy" | quote }}
             - name: GFEATURE_PAYMENT_STRICT_BURN_MS
-              value: {{ $.Values.featureFlags.paymentStrictBurnMs | default 650 | quote }}
+              value: {{ $.Values.featureFlags.paymentStrictBurnMs | default 1200 | quote }}
             - name: GFEATURE_METRICS_EXPORTER
               value: {{ $.Values.featureFlags.metricsExporter | default "datakit" | quote }}
             - name: GFEATURE_DATAKIT_METRICS_ENDPOINT

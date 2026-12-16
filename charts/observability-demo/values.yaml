@@ -3,7 +3,7 @@ replicaCount: 1
 image:
   registry: pubrepo.jiagouyun.com
   owner: demo
-  tag: "2.4.10"
+  tag: "2.4.11"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
@@ -71,7 +71,7 @@ featureFlags:
   mode: local_snapshot
   checkoutCouponFlagKey: checkout.auto_coupon
   paymentRiskFlagKey: payment.risk_strategy
-  paymentStrictBurnMs: 650
+  paymentStrictBurnMs: 1200
   metricsExporter: datakit
 
 mobileDevice:

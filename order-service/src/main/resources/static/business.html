@@ -5553,10 +5553,16 @@
         if (state.faultMode !== 'none') {
           incrementActiveFaultRecordTrigger(payload.triggerId || '', payload.batch ? body.total : 1);
         }
+        const rumContext = payload.rum || (payload.viewId || payload.sessionId ? payload : null);
+        if (rumContext && (rumContext.viewId || rumContext.sessionId)) {
+          updateObservabilityRumViewLink(rumContext);
+        }
         const traceIds = normalizeTraceIds(payload.traceIds || body.traceIds || payload.traceId || body.traceId || body.trace_id);
         const lookupSeq = ++state.traceLookupSeq;
         updateObservabilityTraceLink(traceIds);
-        if (!traceIds.length) resolveTraceLinkFromOrder(body, payload, lookupSeq);
+        if (!traceIds.length && body.error !== 'auto_coupon_stacking_error') {
+          resolveTraceLinkFromOrder(body, payload, lookupSeq);
+        }
         refreshStatus();
         return;
       }
