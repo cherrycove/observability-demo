@@ -134,10 +134,11 @@ class OrderController {
           metadata.businessRequestIdOrDash());
       sleepForFault(slowMs);
     }
+    Map<?, ?> paymentResult;
     try {
       reserveInventory(orderId, orderRequest, metadata);
       orderStore.updateStatus(orderId, "INVENTORY_RESERVED", Instant.now());
-      pay(orderId, orderRequest, metadata);
+      paymentResult = pay(orderId, orderRequest, metadata);
       orderStore.updateStatus(orderId, "CONFIRMED", Instant.now());
     } catch (RuntimeException exception) {
       markOrderFailed(orderId, metadata);
@@ -153,6 +154,12 @@ class OrderController {
     response.put("businessRequestId", metadata.businessRequestId());
     if (metadata.userId() != null) {
       response.put("userId", metadata.userId());
+    }
+    if (paymentResult != null) {
+      copyIfPresent(paymentResult, response, "riskStrategy");
+      copyIfPresent(paymentResult, response, "riskFlagKey");
+      copyIfPresent(paymentResult, response, "riskFlagVariant");
+      copyIfPresent(paymentResult, response, "riskFlagReason");
     }
     response.put("status", "CONFIRMED");
     response.put("createdAt", createdAt.toString());
@@ -230,11 +237,13 @@ class OrderController {
     }
   }
 
-  private void pay(String orderId, OrderRequest orderRequest, RequestMetadata metadata) {
+  private Map<?, ?> pay(String orderId, OrderRequest orderRequest, RequestMetadata metadata) {
     PaymentRequest request = new PaymentRequest(orderId, orderRequest.amountCent());
     try {
-      restTemplate.postForEntity(
-          paymentUrl + "/api/payments/pay", metadata.withHeaders(request), Map.class);
+      ResponseEntity<Map> entity =
+          restTemplate.postForEntity(
+              paymentUrl + "/api/payments/pay", metadata.withHeaders(request), Map.class);
+      return entity == null ? null : entity.getBody();
     } catch (RestClientException e) {
       log.warn(
           metadata
@@ -247,6 +256,13 @@ class OrderController {
           metadata.businessRequestIdOrDash(),
           e.getMessage());
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "payment failed", e);
+    }
+  }
+
+  private static void copyIfPresent(Map<?, ?> source, Map<String, Object> target, String key) {
+    Object value = source.get(key);
+    if (value != null) {
+      target.put(key, value);
     }
   }
 }

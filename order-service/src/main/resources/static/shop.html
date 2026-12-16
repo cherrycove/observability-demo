@@ -13,6 +13,7 @@
     })();
   </script>
   <script src="assets/checkout-sourcemap-fault.min.js?v=20260817-bookstore-v44"></script>
+  <script src="assets/gfeature-web.min.js?v=20260817-bookstore-v44"></script>
   <script src="assets/selfheal-i18n.js?v=20260817-bookstore-v44"></script>
   <link rel="stylesheet" href="assets/storefront.css?v=20260817-bookstore-v44" />
 </head>
@@ -148,9 +149,9 @@
             <div class="cart-list-footer cart-toolbar" id="cartToolbar"></div>
           </section>
           <aside class="order-summary cart-summary-card" aria-label="结算明细" data-i18n-aria-label="shopCheckoutSummaryLabel">
-              <div class="cart-promotion">
+              <div class="cart-promotion" id="cartPromotionBox">
                 <svg class="cart-promotion-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16v13H4z"></path><path d="M8 7a4 4 0 0 1 8 0M8 12h8"></path></svg>
-                <span><strong id="cartPromotionTitle">购书优惠</strong><span id="cartPromotionDescription">满 99 元免配送费，专业技术书籍享正版保障。</span></span>
+                <span><strong id="cartPromotionTitle">购书优惠</strong><span class="cart-coupon-badge" id="autoCouponBadge" hidden>自动选券</span><span id="cartPromotionDescription">满 99 元免配送费，专业技术书籍享正版保障。</span></span>
               </div>
               <h2 id="summaryTitle">结算明细</h2>
               <div class="summary-line summary-product">
@@ -160,6 +161,10 @@
               <div class="summary-line">
                 <span id="subtotalLabel">商品金额</span>
                 <strong id="bagSubtotal">￥99.00</strong>
+              </div>
+              <div class="summary-line summary-coupon" id="autoCouponRow" hidden>
+                <span id="autoCouponLabel">自动选券优惠</span>
+                <strong id="autoCouponValue">-￥15.00</strong>
               </div>
               <div class="summary-line"><span id="shippingLabel">配送费</span><strong id="shippingValue">免费</strong></div>
               <div class="summary-total">
@@ -318,6 +323,18 @@
       detailQuantity: 1,
       cart: initialStoreSessionState.cart,
       selectedCart: initialStoreSessionState.selectedCart,
+      featureFlags: {
+        enabled: false,
+        ready: false,
+        environment: '',
+        checkoutCouponFlagKey: 'checkout.auto_coupon',
+        autoCoupon: false,
+        autoCouponVariant: '',
+        autoCouponReason: '',
+        client: null,
+        provider: null,
+        lastEvaluatedAt: 0,
+      },
     };
 
     const els = {
@@ -358,6 +375,11 @@
       bagFilled: document.getElementById('bagFilled'),
       bagItem: document.getElementById('bagItem'),
       bagSubtotal: document.getElementById('bagSubtotal'),
+      cartPromotionBox: document.getElementById('cartPromotionBox'),
+      autoCouponBadge: document.getElementById('autoCouponBadge'),
+      autoCouponRow: document.getElementById('autoCouponRow'),
+      autoCouponLabel: document.getElementById('autoCouponLabel'),
+      autoCouponValue: document.getElementById('autoCouponValue'),
       selectedProduct: document.getElementById('selectedProduct'),
       phoneTotal: document.getElementById('phoneTotal'),
       phoneToast: document.getElementById('phoneToast'),
@@ -613,6 +635,7 @@
         if (!response.ok) throw new Error(body?.message || body?.error || `HTTP ${response.status}`);
         applyAuthSession(body);
         applyAuthIdentityToSdks();
+        await syncFeatureFlagContext('auth_login');
         addRumAction('auth_login_success', {
           user_id: state.authUser.id,
           user_tier: state.authUser.tier,
@@ -653,6 +676,7 @@
         state.authUser = null;
         state.pendingCheckout = null;
         applyAuthIdentityToSdks();
+        await syncFeatureFlagContext('auth_logout');
         renderAuthUi();
         closeAuthDialog({ immediate: true });
         startStoreView('auth_logout');
@@ -865,6 +889,12 @@
       if (state.storePage === 'home') renderHomeProduct();
       if (state.storePage === 'path') renderPath();
       if (state.storePage === 'detail') renderBookDetail();
+      if (state.storePage === 'cart') {
+        evaluateCheckoutAutoCoupon();
+        if (state.featureFlags.ready && Date.now() - state.featureFlags.lastEvaluatedAt > 5000) {
+          syncFeatureFlagContext('enter_cart');
+        }
+      }
       renderCart();
       applyPreviewObservabilityContext();
       if (options.track !== false && options.previousPage && options.previousPage !== state.storePage) {
@@ -1715,6 +1745,154 @@
       }
     }
 
+    function buildFeatureFlagContext() {
+      return {
+        targetingKey: state.authUser?.id || state.visitorId,
+        user_tier: state.authUser?.tier || 'anonymous',
+        auth_state: state.authUser ? 'authenticated' : 'anonymous',
+        language: state.language,
+      };
+    }
+
+    function calculateAutoCoupon(snapshot) {
+      const subtotal = Math.max(0, Number(snapshot?.amountCent || 0));
+      if (!state.featureFlags.autoCoupon || !snapshot || snapshot.totalCopies < 1 || subtotal <= 0) {
+        return { active: false, stacked: false, discountCent: 0, payableAmountCent: subtotal };
+      }
+      const stacked = snapshot.lineCount >= 2;
+      const rawDiscount = stacked ? 1500 + Math.round(subtotal * 0.1) : 1500;
+      const discountCent = Math.min(Math.max(0, subtotal - 100), rawDiscount);
+      return {
+        active: true,
+        stacked,
+        discountCent,
+        payableAmountCent: Math.max(100, subtotal - discountCent),
+      };
+    }
+
+    function evaluateCheckoutAutoCoupon(options = {}) {
+      const ff = state.featureFlags;
+      if (!ff.ready || !ff.client) {
+        ff.autoCoupon = false;
+        ff.autoCouponVariant = '';
+        ff.autoCouponReason = '';
+        return false;
+      }
+      if (!options.force && state.storePage !== 'cart') {
+        return ff.autoCoupon;
+      }
+      try {
+        const details = ff.client.getBooleanDetails(ff.checkoutCouponFlagKey, false);
+        ff.autoCoupon = Boolean(details.value);
+        ff.autoCouponVariant = details.variant || String(ff.autoCoupon);
+        ff.autoCouponReason = details.reason || '';
+        ff.lastEvaluatedAt = Date.now();
+        if (details.errorCode) {
+          console.warn('[FeatureFlags] evaluation fallback', details.errorCode, details.errorMessage);
+        }
+        return ff.autoCoupon;
+      } catch (error) {
+        console.warn('[FeatureFlags] evaluation failed', error);
+        ff.autoCoupon = false;
+        ff.autoCouponVariant = '';
+        ff.autoCouponReason = 'ERROR';
+        return false;
+      }
+    }
+
+    function trackFeatureFlagEvent(eventName, details = {}) {
+      const ff = state.featureFlags;
+      if (!ff.ready || !ff.client?.track) return;
+      try {
+        ff.client.track(eventName, details);
+      } catch (error) {
+        console.warn('[FeatureFlags] track failed', eventName, error);
+      }
+    }
+
+    async function syncFeatureFlagContext(reason = 'update') {
+      const ff = state.featureFlags;
+      if (!ff.ready || !window.GFeatureWeb?.OpenFeature) return;
+      try {
+        await window.GFeatureWeb.OpenFeature.setContext(buildFeatureFlagContext());
+        if (state.storePage === 'cart') {
+          evaluateCheckoutAutoCoupon({ force: true });
+        }
+        renderCart();
+      } catch (error) {
+        console.warn(`[FeatureFlags] context sync failed (${reason})`, error);
+      }
+    }
+
+    async function initFeatureFlags() {
+      try {
+        const { response, body } = await requestJson('/api/demo/feature-flags-config');
+        if (!response.ok || !body?.enabled || !body.endpoint || !body.clientToken) {
+          return;
+        }
+        if (!window.GFeatureWeb?.OpenFeature || !window.GFeatureWeb?.GFeatureWebProvider) {
+          console.warn('[FeatureFlags] GFeatureWeb browser bundle is not loaded');
+          return;
+        }
+        const { OpenFeature, ProviderEvents, GFeatureWebProvider, Mode } = window.GFeatureWeb;
+        const flagKey = body.flags?.checkoutAutoCoupon || 'checkout.auto_coupon';
+        const ff = state.featureFlags;
+        ff.enabled = true;
+        ff.environment = body.environment || 'demo';
+        ff.checkoutCouponFlagKey = flagKey;
+
+        const providerConfig = {
+          endpoint: body.endpoint,
+          timeoutMs: 5000,
+          environment: ff.environment,
+          mode: Mode.RemoteOfrep,
+          project: body.project || PROJECT_NAME,
+          applicationId: body.applicationId || state.rumApplicationId || undefined,
+          clientToken: body.clientToken,
+        };
+        if (state.rumReady && window.DATAFLUX_RUM) {
+          providerConfig.guanceRum = {
+            client: window.DATAFLUX_RUM,
+            exposureFlags: { [flagKey]: 'auto_coupon' },
+            trackEvents: true,
+            trackingAttributeKeys: [
+              'cart_line_count',
+              'cart_total_copies',
+              'cart_amount_cent',
+              'discount_cent',
+              'auto_coupon',
+              'risk_strategy',
+            ],
+          };
+        }
+        const provider = new GFeatureWebProvider(providerConfig);
+        await OpenFeature.setContext(buildFeatureFlagContext());
+        await OpenFeature.setProviderAndWait(provider);
+        ff.provider = provider;
+        ff.client = OpenFeature.getClient('mall-storefront');
+        ff.ready = true;
+        if (ProviderEvents?.ConfigurationChanged) {
+          OpenFeature.addHandler(ProviderEvents.ConfigurationChanged, () => {
+            if (state.storePage === 'cart') evaluateCheckoutAutoCoupon({ force: true });
+            renderCart();
+          });
+        }
+        if (state.storePage === 'cart') {
+          evaluateCheckoutAutoCoupon({ force: true });
+        }
+        renderCart();
+        console.info('[FeatureFlags] initialized', {
+          environment: ff.environment,
+          flagKey,
+          rumLinked: Boolean(providerConfig.guanceRum),
+        });
+      } catch (error) {
+        state.featureFlags.ready = false;
+        state.featureFlags.autoCoupon = false;
+        console.warn('[FeatureFlags] initialization skipped/failed', error);
+      }
+    }
+
     function renderProducts() {
       renderStoreCopy();
       renderHomeProduct();
@@ -1853,11 +2031,30 @@
       });
       if (els.cartToolbar) els.cartToolbar.innerHTML = `<label class="cart-select-control"><input class="cart-checkbox" type="checkbox" data-cart-select-all ${allSelected ? 'checked' : ''}><span>${s('selectAll')}</span></label><button class="cart-toolbar-button" type="button" data-remove-selected ${state.selectedCart.size ? '' : 'disabled'}>${s('removeSelected')}</button><button class="cart-toolbar-button continue-shopping" type="button" data-store-route="home">${s('continueShopping')}</button>`;
       const snapshot = checkoutSnapshot();
+      const coupon = calculateAutoCoupon(snapshot);
       if (els.selectedProduct) els.selectedProduct.textContent = s('copies', { count: snapshot.totalCopies });
       if (els.bagSubtotal) els.bagSubtotal.textContent = formatPrice(snapshot.amountCent);
-      if (els.phoneTotal) els.phoneTotal.textContent = formatPrice(snapshot.amountCent);
+      if (els.autoCouponRow) {
+        els.autoCouponRow.hidden = !coupon.active;
+      }
+      if (els.autoCouponLabel) {
+        els.autoCouponLabel.textContent = coupon.stacked
+          ? (state.language === 'en' ? 'Auto-coupon (Fixed + 10% stacked)' : '自动选券（满减 + 9折叠加）')
+          : (state.language === 'en' ? 'Auto-coupon discount' : '自动选券优惠');
+      }
+      if (els.autoCouponValue) {
+        els.autoCouponValue.textContent = `-${formatPrice(coupon.discountCent)}`;
+      }
+      if (els.autoCouponBadge) {
+        els.autoCouponBadge.hidden = !coupon.active;
+        els.autoCouponBadge.textContent = state.language === 'en' ? 'Auto-coupon' : '自动选券';
+      }
+      if (els.cartPromotionBox) {
+        els.cartPromotionBox.classList.toggle('is-auto-coupon', coupon.active);
+      }
+      if (els.phoneTotal) els.phoneTotal.textContent = formatPrice(coupon.payableAmountCent);
       const labelMap = {
-        summaryTitle: s('summary'), selectedBooksLabel: s('selectedBooks'), subtotalLabel: s('subtotal'), shippingLabel: s('shipping'), shippingValue: s('free'), totalLabel: s('total'), demoActionsTitle: s('demoActions'), demoActionsHint: s('demoHint'), cartProductLabel: s('cartProduct'), cartUnitPriceLabel: s('unitPrice'), cartQuantityHeader: s('quantityHeader'), cartSubtotalHeader: s('itemSubtotal'), cartActionsLabel: s('actions'), cartPromotionTitle: s('promotionTitle'), cartPromotionDescription: s('promotionDescription'), cartSummaryNote: s('summaryNote'),
+        summaryTitle: s('summary'), selectedBooksLabel: s('selectedBooks'), subtotalLabel: s('subtotal'), shippingLabel: s('shipping'), shippingValue: s('free'), totalLabel: s('total'), demoActionsTitle: s('demoActions'), demoActionsHint: s('demoHint'), cartProductLabel: s('cartProduct'), cartUnitPriceLabel: s('unitPrice'), cartQuantityHeader: s('quantityHeader'), cartSubtotalHeader: s('itemSubtotal'), cartActionsLabel: s('actions'), cartPromotionTitle: coupon.active ? (state.language === 'en' ? 'Smart Auto-Coupon' : '智能自动选券') : s('promotionTitle'), cartPromotionDescription: coupon.active ? (coupon.stacked ? (state.language === 'en' ? 'Auto-applied ¥15 off + 10% member coupon for multi-book checkout.' : '已自动为你匹配满减券（¥15）与会员 9 折券叠加使用。') : (state.language === 'en' ? 'Auto-selected the best ¥15 instant coupon for your cart.' : '已自动为你选中最优惠的 ¥15 满减券，无需手动领券。')) : s('promotionDescription'), cartSummaryNote: s('summaryNote'),
       };
       Object.entries(labelMap).forEach(([id, value]) => { const node = document.getElementById(id); if (node) node.textContent = value; });
       const services = document.getElementById('summaryServices');
@@ -1867,7 +2064,7 @@
       els.submitBtn.disabled = state.busy || snapshot.totalCopies === 0;
       els.trafficBtn.disabled = state.busy || snapshot.totalCopies === 0;
       els.sku.value = ORDER_BACKEND_SKU;
-      els.amountCent.value = String(Math.max(1, snapshot.amountCent));
+      els.amountCent.value = String(Math.max(1, coupon.payableAmountCent));
       persistStoreSessionState();
       applyPreviewObservabilityContext();
     }
@@ -2122,11 +2319,63 @@
         return { ok: false, aborted: true, httpStatus: 0, body: { error: 'frontend_fault' }, traceId: '' };
       }
 
+      evaluateCheckoutAutoCoupon({ force: true });
+      const coupon = calculateAutoCoupon(cart);
+      trackFeatureFlagEvent('checkout_submit', {
+        cart_line_count: cart.lineCount,
+        cart_total_copies: cart.totalCopies,
+        cart_amount_cent: coupon.payableAmountCent,
+        discount_cent: coupon.discountCent,
+        auto_coupon: coupon.active,
+      });
+
+      if (coupon.active && coupon.stacked) {
+        const stackingMessage = state.language === 'en'
+          ? 'Auto-coupon stacking calculation failed: conflicting fixed-amount and percentage coupons'
+          : '自动选券优惠叠加计算异常：满减券与折扣券互斥冲突，支付请求未发出';
+        const stackingError = new Error(stackingMessage);
+        stackingError.name = 'AutoCouponStackingError';
+        if (state.rumReady && window.DATAFLUX_RUM?.addError) {
+          window.DATAFLUX_RUM.addError(stackingError, {
+            feature_flag_key: state.featureFlags.checkoutCouponFlagKey,
+            auto_coupon: true,
+            cart_line_count: cart.lineCount,
+            cart_total_copies: cart.totalCopies,
+            cart_amount_cent: cart.amountCent,
+            discount_cent: coupon.discountCent,
+          });
+        }
+        log(stackingMessage, {
+          status: 'error',
+          context: {
+            operation: 'checkout_auto_coupon_stacking_error',
+            feature_flag_key: state.featureFlags.checkoutCouponFlagKey,
+            auto_coupon_variant: state.featureFlags.autoCouponVariant,
+            cart_line_count: cart.lineCount,
+            cart_amount_cent: cart.amountCent,
+          },
+        });
+        if (updateStatus) {
+          setPhoneResult(
+            'failed',
+            state.language === 'en' ? 'Auto-coupon calculation failed' : '自动选券计算异常',
+            stackingMessage,
+          );
+        }
+        return {
+          ok: false,
+          aborted: true,
+          httpStatus: 0,
+          body: { error: 'auto_coupon_stacking_error', message: stackingMessage },
+          traceId: '',
+        };
+      }
+
       const { headers, bizRequestId, keyRequest } = buildHeaders();
       const payload = {
         sku: ORDER_BACKEND_SKU,
         quantity: cart.totalCopies,
-        amountCent: cart.amountCent,
+        amountCent: coupon.payableAmountCent,
       };
 
       if (manageBusy) setBusy(true);
@@ -2168,6 +2417,14 @@
           return { ok: false, aborted: true, authRequired: true, httpStatus: 401, body, traceId: '' };
         }
         if (response.ok) {
+          trackFeatureFlagEvent('checkout_success', {
+            cart_line_count: cart.lineCount,
+            cart_total_copies: cart.totalCopies,
+            cart_amount_cent: payload.amountCent,
+            discount_cent: coupon.discountCent,
+            auto_coupon: coupon.active,
+            risk_strategy: body.riskStrategy || 'legacy',
+          });
           if (updateStatus) {
             hidePurchaseLoading();
             setPhoneResult('success', t('shopStatusSuccess'), t('shopStatusSuccessDetail', {
@@ -2374,6 +2631,7 @@
     async function bootstrapIdentityAndRum() {
       await restoreAuthSession();
       await initRum();
+      await initFeatureFlags();
     }
 
     window.addEventListener('message', handleParentMessage);

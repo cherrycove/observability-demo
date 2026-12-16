@@ -14,6 +14,11 @@
 
     <dependencies>
         <dependency>
+            <groupId>io.gfeature</groupId>
+            <artifactId>gfeature-openfeature-provider</artifactId>
+            <version>0.8.0</version>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>

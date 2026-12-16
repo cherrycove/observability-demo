@@ -6,6 +6,7 @@ FROM --platform=$BUILDPLATFORM ${MAVEN_BASE_IMAGE} AS build
 WORKDIR /workspace
 
 COPY pom.xml ./
+COPY third-party/gfeature-java/pom.xml third-party/gfeature-java/pom.xml
 COPY gateway-service/pom.xml gateway-service/pom.xml
 COPY order-service/pom.xml order-service/pom.xml
 COPY game-service/pom.xml game-service/pom.xml
@@ -15,6 +16,7 @@ COPY payment-service/pom.xml payment-service/pom.xml
 RUN --mount=type=cache,id=m2-repo,target=/root/.m2 \
     mvn -B -pl payment-service -am dependency:go-offline
 
+COPY third-party/gfeature-java/src third-party/gfeature-java/src
 COPY payment-service/src payment-service/src
 RUN --mount=type=cache,id=m2-repo,target=/root/.m2 \
     mvn -B -pl payment-service -am package -DskipTests && \

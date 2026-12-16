@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>demo.observability</groupId>
+        <artifactId>observability-demo</artifactId>
+        <version>1.0.0</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <groupId>io.gfeature</groupId>
+    <artifactId>gfeature-openfeature-provider</artifactId>
+    <version>0.8.0</version>
+    <name>GFeature OpenFeature Provider for Java (vendored)</name>
+    <description>Vendored Apache-2.0 source of GuanceCloud/gfeature-java for reproducible demo builds.</description>
+    <url>https://github.com/GuanceCloud/gfeature-java</url>
+
+    <properties>
+        <openfeature.version>1.21.0</openfeature.version>
+        <opentelemetry.version>1.67.0</opentelemetry.version>
+        <java-json-canonicalization.version>1.1</java-json-canonicalization.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>dev.openfeature</groupId>
+            <artifactId>sdk</artifactId>
+            <version>${openfeature.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-api</artifactId>
+            <version>${opentelemetry.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-context</artifactId>
+            <version>${opentelemetry.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.erdtman</groupId>
+            <artifactId>java-json-canonicalization</artifactId>
+            <version>${java-json-canonicalization.version}</version>
+        </dependency>
+    </dependencies>
+</project>

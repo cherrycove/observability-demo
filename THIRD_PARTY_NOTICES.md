@@ -54,3 +54,11 @@ The 344 shipped images are byte-identical to that commit; hashes are recorded in
 this notice does not claim ownership of PopCap/EA characters or artwork.
 
 The previous separately implemented Emoji teaching level has been removed.
+
+## Guance GFeature OpenFeature SDKs (Java & Web)
+
+- Java server-side provider (`third-party/gfeature-java/`):
+  - Source: `https://github.com/GuanceCloud/gfeature-java` (version `0.8.0`, pinned commit `aa217794ed3f1116310e412d2e0805de090a6226`)
+  - License: Apache License 2.0 (`third-party/gfeature-java/LICENSE`)
+- Browser client-side bundle (`order-service/src/main/resources/static/assets/gfeature-web.min.js`):
+  - Built from npm packages `@cloudcare/gfeature-web@0.8.0`, `@openfeature/web-sdk@1.9.0`, and `@openfeature/core@1.12.0` (Apache License 2.0) using `esbuild` for static HTML storefronts without a frontend build pipeline.

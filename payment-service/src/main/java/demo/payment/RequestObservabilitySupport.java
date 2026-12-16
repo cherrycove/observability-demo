@@ -118,6 +118,10 @@ final class ProcessIdentity {
     MDC.remove("fault_layer");
     MDC.remove("fault_kind");
     MDC.remove("fault_target");
+    MDC.remove("gfeature_flag_key");
+    MDC.remove("gfeature_variant");
+    MDC.remove("gfeature_reason");
+    MDC.remove("payment_risk_strategy");
   }
 
   static void setTags(Object span) throws ReflectiveOperationException {

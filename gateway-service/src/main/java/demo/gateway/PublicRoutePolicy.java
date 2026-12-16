@@ -167,6 +167,12 @@ final class PublicRoutePolicy {
               "static_asset"),
           RouteRule.exact(
               READ_METHODS,
+              "/assets/gfeature-web.min.js",
+              Action.FORWARD,
+              "asset.gfeature-web",
+              "static_asset"),
+          RouteRule.exact(
+              READ_METHODS,
               "/assets/observability-engineering-en.png",
               Action.FORWARD,
               "asset.book-cover-en",
@@ -299,6 +305,12 @@ final class PublicRoutePolicy {
               "/api/demo/rum-config",
               Action.FORWARD,
               "demo.rum-config",
+              "demo_api"),
+          RouteRule.exact(
+              Set.of("GET"),
+              "/api/demo/feature-flags-config",
+              Action.FORWARD,
+              "demo.feature-flags-config",
               "demo_api"),
           RouteRule.exact(
               Set.of("GET"),

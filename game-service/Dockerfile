@@ -6,6 +6,7 @@ FROM --platform=$BUILDPLATFORM ${MAVEN_BASE_IMAGE} AS build
 WORKDIR /workspace
 
 COPY pom.xml ./
+COPY third-party/gfeature-java/pom.xml third-party/gfeature-java/pom.xml
 COPY gateway-service/pom.xml gateway-service/pom.xml
 COPY order-service/pom.xml order-service/pom.xml
 COPY game-service/pom.xml game-service/pom.xml

@@ -81,6 +81,16 @@ class PublicRoutePolicyTest {
                 "static_asset"),
             new RouteExpectation(
                 "GET",
+                "/assets/gfeature-web.min.js",
+                "asset.gfeature-web",
+                "static_asset"),
+            new RouteExpectation(
+                "GET",
+                "/api/demo/feature-flags-config",
+                "demo.feature-flags-config",
+                "demo_api"),
+            new RouteExpectation(
+                "GET",
                 "/assets/observability-engineering-en.png",
                 "asset.book-cover-en",
                 "static_asset"),

@@ -3,7 +3,7 @@ replicaCount: 1
 image:
   registry: pubrepo.jiagouyun.com
   owner: demo
-  tag: "2.4.9"
+  tag: "2.4.10"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
@@ -58,6 +58,21 @@ rum:
     iosApplicationId: ""
     service: mall-mobile
     sessionReplayEnabled: true
+
+# Optional Guance Feature Flags (client: checkout.auto_coupon, server: payment.risk_strategy).
+featureFlags:
+  enabled: false
+  endpoint: ""
+  webEndpoint: ""
+  clientToken: ""
+  existingSecret: ""
+  clientTokenSecretKey: client-token
+  environment: ""
+  mode: local_snapshot
+  checkoutCouponFlagKey: checkout.auto_coupon
+  paymentRiskFlagKey: payment.risk_strategy
+  paymentStrictBurnMs: 650
+  metricsExporter: datakit
 
 mobileDevice:
   # Optional HTTPS player URL. Blank keeps the existing HTML mobile preview.

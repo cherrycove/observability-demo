@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,17 +22,29 @@ class PaymentController {
   private static final Logger log = LoggerFactory.getLogger(PaymentController.class);
 
   private final FaultState faultState;
+  private final PaymentRiskFlagService riskFlagService;
   private final PaymentRiskEngine paymentRiskEngine = new PaymentRiskEngine();
   private final int slowMs;
   private final int cpuBurnMs;
+  private final int strictRiskBurnMs;
 
+  PaymentController(FaultState faultState, int slowMs, int cpuBurnMs) {
+    this(faultState, PaymentRiskFlagService.disabled(), slowMs, cpuBurnMs, 650);
+  }
+
+  @Autowired
   PaymentController(
       FaultState faultState,
+      PaymentRiskFlagService riskFlagService,
       @Value("${fault.payment-slow-ms:1800}") int slowMs,
-      @Value("${fault.payment-cpu-burn-ms:1500}") int cpuBurnMs) {
+      @Value("${fault.payment-cpu-burn-ms:1500}") int cpuBurnMs,
+      @Value("${feature-flags.payment-strict-burn-ms:650}") int strictRiskBurnMs) {
     this.faultState = faultState;
+    this.riskFlagService =
+        riskFlagService == null ? PaymentRiskFlagService.disabled() : riskFlagService;
     this.slowMs = slowMs;
     this.cpuBurnMs = cpuBurnMs;
+    this.strictRiskBurnMs = strictRiskBurnMs;
   }
 
   @PostMapping("/pay")
@@ -120,17 +133,65 @@ class PaymentController {
       Thread.sleep(Math.max(100, Math.min(slowMs, 5000)));
     }
 
-    int latencyMs = ThreadLocalRandom.current().nextInt(80, 181);
-    Thread.sleep(latencyMs);
+    PaymentRiskDecision riskDecision = riskFlagService.evaluate(paymentRequest, metadata);
+    riskDecision.applyCurrentSpanTags();
+
+    int latencyMs;
+    if ("strict_v2_reject".equals(riskDecision.strategy())) {
+      ResponseStatusException exception =
+          new ResponseStatusException(
+              HttpStatus.UNPROCESSABLE_ENTITY,
+              "payment blocked by feature flag risk policy (strict_v2_reject)");
+      log.error(
+          metadata
+              .language()
+              .text(
+                  "风控策略拦截（Feature Flag）：订单ID={} 金额={}分 策略={} 变体={} 原因={} 关键请求={} 业务请求ID={}",
+                  "Payment rejected by risk feature flag: order_id={} amount_cent={} strategy={} variant={} reason={} key_request={} biz_request_id={}"),
+          paymentRequest.orderId(),
+          paymentRequest.amountCent(),
+          riskDecision.strategy(),
+          riskDecision.variant() == null ? "-" : riskDecision.variant(),
+          riskDecision.reason(),
+          metadata.keyRequestOrDash(),
+          metadata.businessRequestIdOrDash(),
+          exception);
+      throw exception;
+    } else if ("strict_v2".equals(riskDecision.strategy())) {
+      long startedAt = System.nanoTime();
+      log.info(
+          metadata
+              .language()
+              .text(
+                  "执行新版风控评估（Feature Flag）：订单ID={} 金额={}分 策略={} 变体={} 预计耗时={}ms 关键请求={} 业务请求ID={}",
+                  "Running v2 risk assessment (Feature Flag): order_id={} amount_cent={} strategy={} variant={} burn_ms={} key_request={} biz_request_id={}"),
+          paymentRequest.orderId(),
+          paymentRequest.amountCent(),
+          riskDecision.strategy(),
+          riskDecision.variant() == null ? "-" : riskDecision.variant(),
+          strictRiskBurnMs,
+          metadata.keyRequestOrDash(),
+          metadata.businessRequestIdOrDash());
+      paymentRiskEngine.runPaymentRiskAssessment(paymentRequest, strictRiskBurnMs);
+      latencyMs = (int) Math.max(1L, (System.nanoTime() - startedAt) / 1_000_000L);
+    } else if ("fast_vip".equals(riskDecision.strategy())) {
+      latencyMs = ThreadLocalRandom.current().nextInt(20, 51);
+      Thread.sleep(latencyMs);
+    } else {
+      latencyMs = ThreadLocalRandom.current().nextInt(80, 181);
+      Thread.sleep(latencyMs);
+    }
+
     log.info(
         metadata
             .language()
             .text(
-                "支付成功：订单ID={} 金额={}分 耗时={}ms 关键请求={} 业务请求ID={} 上下文={}",
-                "Payment completed: order_id={} amount_cent={} duration_ms={} key_request={} biz_request_id={} context={}"),
+                "支付成功：订单ID={} 金额={}分 耗时={}ms 风控策略={} 关键请求={} 业务请求ID={} 上下文={}",
+                "Payment completed: order_id={} amount_cent={} duration_ms={} risk_strategy={} key_request={} biz_request_id={} context={}"),
         paymentRequest.orderId(),
         paymentRequest.amountCent(),
         latencyMs,
+        riskDecision.strategy(),
         metadata.keyRequestOrDash(),
         metadata.businessRequestIdOrDash(),
         metadata.baggageOrDash());
@@ -143,6 +204,14 @@ class PaymentController {
     response.put("businessRequestId", metadata.businessRequestId());
     response.put("status", "PAID");
     response.put("latencyMs", latencyMs);
+    response.put("riskStrategy", riskDecision.strategy());
+    if (riskDecision.evaluated()) {
+      response.put("riskFlagKey", riskDecision.flagKey());
+      if (riskDecision.variant() != null) {
+        response.put("riskFlagVariant", riskDecision.variant());
+      }
+      response.put("riskFlagReason", riskDecision.reason());
+    }
     response.put("paidAt", Instant.now().toString());
     return response;
   }

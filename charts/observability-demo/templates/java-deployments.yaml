@@ -250,6 +250,29 @@ spec:
               value: {{ $.Values.rum.mobile.service | quote }}
             - name: MOBILE_RUM_SESSION_REPLAY_ENABLED
               value: {{ $.Values.rum.mobile.sessionReplayEnabled | quote }}
+            - name: FEATURE_FLAGS_ENABLED
+              value: {{ $.Values.featureFlags.enabled | quote }}
+            {{- if $.Values.featureFlags.enabled }}
+            - name: GFEATURE_ENDPOINT
+              value: {{ $.Values.featureFlags.endpoint | quote }}
+            - name: GFEATURE_WEB_ENDPOINT
+              value: {{ $.Values.featureFlags.webEndpoint | default $.Values.featureFlags.endpoint | quote }}
+            - name: GFEATURE_CLIENT_TOKEN
+              {{- if $.Values.featureFlags.existingSecret }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.featureFlags.existingSecret | quote }}
+                  key: {{ $.Values.featureFlags.clientTokenSecretKey | default "client-token" | quote }}
+              {{- else }}
+              value: {{ $.Values.featureFlags.clientToken | quote }}
+              {{- end }}
+            - name: GFEATURE_ENVIRONMENT
+              value: {{ $.Values.featureFlags.environment | default $.Values.environment | quote }}
+            - name: GFEATURE_PROJECT
+              value: {{ $.Values.observability.project | quote }}
+            - name: GFEATURE_CHECKOUT_COUPON_FLAG_KEY
+              value: {{ $.Values.featureFlags.checkoutCouponFlagKey | default "checkout.auto_coupon" | quote }}
+            {{- end }}
             - name: DATAKIT_RUM_URL
               value: http://$(DD_AGENT_HOST):9529
             - name: DATAKIT_PROVIDER
@@ -285,6 +308,36 @@ spec:
               value: {{ include "observability-demo.fullname" $ }}-redis
             - name: REDIS_PORT
               value: "6379"
+            {{- else if eq $service.name "payment-service" }}
+            - name: FEATURE_FLAGS_ENABLED
+              value: {{ $.Values.featureFlags.enabled | quote }}
+            {{- if $.Values.featureFlags.enabled }}
+            - name: GFEATURE_ENDPOINT
+              value: {{ $.Values.featureFlags.endpoint | quote }}
+            - name: GFEATURE_CLIENT_TOKEN
+              {{- if $.Values.featureFlags.existingSecret }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.featureFlags.existingSecret | quote }}
+                  key: {{ $.Values.featureFlags.clientTokenSecretKey | default "client-token" | quote }}
+              {{- else }}
+              value: {{ $.Values.featureFlags.clientToken | quote }}
+              {{- end }}
+            - name: GFEATURE_ENVIRONMENT
+              value: {{ $.Values.featureFlags.environment | default $.Values.environment | quote }}
+            - name: GFEATURE_PROJECT
+              value: {{ $.Values.observability.project | quote }}
+            - name: GFEATURE_MODE
+              value: {{ $.Values.featureFlags.mode | default "local_snapshot" | quote }}
+            - name: GFEATURE_PAYMENT_RISK_FLAG_KEY
+              value: {{ $.Values.featureFlags.paymentRiskFlagKey | default "payment.risk_strategy" | quote }}
+            - name: GFEATURE_PAYMENT_STRICT_BURN_MS
+              value: {{ $.Values.featureFlags.paymentStrictBurnMs | default 650 | quote }}
+            - name: GFEATURE_METRICS_EXPORTER
+              value: {{ $.Values.featureFlags.metricsExporter | default "datakit" | quote }}
+            - name: GFEATURE_DATAKIT_METRICS_ENDPOINT
+              value: http://$(DD_AGENT_HOST):9529/v1/write/metric
+            {{- end }}
             {{- end }}
           readinessProbe:
             httpGet:
