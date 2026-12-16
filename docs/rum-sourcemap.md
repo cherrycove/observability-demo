@@ -23,6 +23,37 @@ scripts/package-rum-sourcemap.sh --version 2.3.6
 
 产物位于 `dist/observability-demo-rum-sourcemap-2.3.6.zip`，`dist/` 不进入 Git。脚本会同时输出上传所需的 Environment 和 Version；它们必须与 RUM 事件一致。本 Demo 默认 service 为 `mall-h5`，version 来自 `DD_VERSION` 或镜像 tag。
 
+### 通过 OpenAPI 手动或 CI/CD 自动上传
+
+仓库提供了零第三方依赖的分片上传脚本 `scripts/upload-rum-sourcemap.py`（基于观测云 OpenAPI `multipart_upload_init` / `upload_part` / `part_merge` / `upload_cancel` 接口，要求 OpenAPI Key 具备 `rum.rumCfgManage` 权限）：
+
+```bash
+export DF_API_KEY="YOUR_GUANCE_OPENAPI_KEY"
+python3 scripts/upload-rum-sourcemap.py \
+  --endpoint https://openapi.guance.com \
+  --app-id YOUR_STOREFRONT_RUM_APPLICATION_ID \
+  --env demo \
+  --version 2.4.11 \
+  --need-cover true \
+  --file dist/observability-demo-rum-sourcemap-2.4.11.zip
+```
+
+`.github/workflows/release-images.yml` 在推送 `v*.*.*` 发布标签且镜像发布完成后，会自动执行 `upload-sourcemap` Job；也支持在 GitHub Actions 中通过 `workflow_dispatch` 手动单独补传指定版本（默认使用 Chart `appVersion`）：
+
+1. 使用标签版本号（去掉前缀 `v`）执行 `scripts/package-rum-sourcemap.sh --version <VERSION>`，并将压缩包作为 Workflow Artifact（`rum-sourcemap-<VERSION>`）归档。
+2. 当仓库配置了 GitHub Actions Secret `GUANCE_OPENAPI_KEY` 时，自动调用 `scripts/upload-rum-sourcemap.py` 上传至目标 RUM 应用；若未配置 `GUANCE_OPENAPI_KEY`，则仅归档 Artifact 并跳过上传，不会阻塞镜像发布。
+
+相关 GitHub Actions Secrets / Variables：
+
+| 名称 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `GUANCE_OPENAPI_KEY` | Secret | 启用自动上传时必填 | 无 | 观测云 OpenAPI Key（`DF-API-KEY`，需 `rum.rumCfgManage` 权限） |
+| `GUANCE_RUM_APP_ID` | Variable 或 Secret | 启用自动上传时与游戏 ID 至少填一项 | 无 | 商城 Web RUM Application ID |
+| `GUANCE_RUM_GAME_APP_ID` | Variable 或 Secret | 可选 | 无 | WebGL 游戏 Web RUM Application ID（若配置且与商城 ID 不同，会一并上传） |
+| `GUANCE_OPENAPI_ENDPOINT` | Variable 或 Secret | 可选 | `https://openapi.guance.com` | 观测云 OpenAPI 地址（按站点或私有部署调整） |
+| `GUANCE_RUM_ENV` | Variable 或 Secret | 可选 | `demo` | 与 RUM 事件一致的 `env` |
+| `GUANCE_SOURCEMAP_NEED_COVER` | Variable | 可选 | `true` | 同版本已存在 SourceMap 时是否覆盖 |
+
 验证顺序：启用 RUM，打开商城，确认 View 与 Browser Log；启动 Replay 后产生交互；触发 `frontend_sourcemap_error`，检查错误栈是否还原到 `assets/src/checkout-sourcemap-fault.js`；最后确认前端 Resource 与后端 DDTrace 使用同一个业务请求上下文。
 
 WebGL Replay 验收：切换到“游戏 Demo”，确认手工 View 名为 `game/orbital-drift`，RUM application ID 为独立游戏应用，且上下文包含 `project=mall-demo`、`business_scene=webgl-game`、`preview_mode=web`，service 为 `mall-game-h5`。注入 `game_render_overload` 后无需继续操作游戏；约 10 秒内应看到粒子风暴、HUD FPS 降至约 12、飞船和陨石持续掉帧，但 Replay 仍有连续画面。相同 View 时间轴应包含 `game_render_overload_started` Action、多段约 65ms Long Task、`game_render_overload_recovered` Action，恢复 Action 包含 `actual_fps`、`dropped_frames`、`particle_peak`、`cpu_bursts` 和 `duration_ms`。Guance 与 TrueWatch provider 都应各验证一次，并确认 Replay 继续通过同源 `/rum-proxy` 上传。

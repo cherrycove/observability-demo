@@ -44,6 +44,8 @@ jobs:
         run: docker compose --env-file .env.example config >/dev/null
       - name: Check external Java Agent contracts
         run: python3 scripts/test-ddtrace-injection.py
+      - name: Test RUM SourceMap uploader
+        run: python3 scripts/test-upload-rum-sourcemap.py
       - name: Lint and render Helm
         run: |
           helm lint charts/observability-demo

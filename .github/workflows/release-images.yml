@@ -3,6 +3,12 @@ name: Release images
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      sourcemap_version:
+        description: "RUM SourceMap version to package and upload (defaults to Chart appVersion)"
+        required: false
+        type: string
 
 env:
   HARBOR_REGISTRY: pubrepo.jiagouyun.com
@@ -16,7 +22,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.repository == 'cherrycove/observability-demo'
+    if: github.repository == 'cherrycove/observability-demo' && github.event_name == 'push'
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -149,3 +155,78 @@ jobs:
         with:
           name: vulnerability-report-${{ matrix.service }}
           path: trivy-${{ matrix.service }}.sarif
+
+  upload-sourcemap:
+    if: >-
+      always() &&
+      github.repository == 'cherrycove/observability-demo' &&
+      (github.event_name == 'workflow_dispatch' || needs.publish.result == 'success')
+    needs: publish
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package RUM SourceMap
+        id: package
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.sourcemap_version }}
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            if [[ -n "${INPUT_VERSION}" ]]; then
+              version="${INPUT_VERSION#v}"
+            else
+              version="$(sed -n 's/^appVersion: *"\{0,1\}\([^"[:space:]]*\)"\{0,1\}$/\1/p' charts/observability-demo/Chart.yaml)"
+            fi
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          scripts/package-rum-sourcemap.sh --version "${version}"
+          archive="dist/observability-demo-rum-sourcemap-${version}.zip"
+          test -f "${archive}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "archive=${archive}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rum-sourcemap-${{ steps.package.outputs.version }}
+          path: ${{ steps.package.outputs.archive }}
+      - name: Upload RUM SourceMap to Guance OpenAPI
+        shell: bash
+        env:
+          DF_API_KEY: ${{ secrets.GUANCE_OPENAPI_KEY }}
+          DF_OPENAPI_ENDPOINT: ${{ vars.GUANCE_OPENAPI_ENDPOINT || secrets.GUANCE_OPENAPI_ENDPOINT || 'https://openapi.guance.com' }}
+          GUANCE_RUM_APP_ID: ${{ vars.GUANCE_RUM_APP_ID || secrets.GUANCE_RUM_APP_ID }}
+          GUANCE_RUM_GAME_APP_ID: ${{ vars.GUANCE_RUM_GAME_APP_ID || secrets.GUANCE_RUM_GAME_APP_ID }}
+          DF_ENV: ${{ vars.GUANCE_RUM_ENV || secrets.GUANCE_RUM_ENV || 'demo' }}
+          DF_NEED_COVER: ${{ vars.GUANCE_SOURCEMAP_NEED_COVER || 'true' }}
+          DF_VERSION: ${{ steps.package.outputs.version }}
+          DF_SOURCEMAP_FILE: ${{ steps.package.outputs.archive }}
+        run: |
+          if [[ -z "${DF_API_KEY}" ]]; then
+            echo "::notice::Skipping Guance RUM SourceMap upload because GUANCE_OPENAPI_KEY secret is not configured."
+            exit 0
+          fi
+
+          app_ids=()
+          if [[ -n "${GUANCE_RUM_APP_ID}" ]]; then
+            app_ids+=("${GUANCE_RUM_APP_ID}")
+          fi
+          if [[ -n "${GUANCE_RUM_GAME_APP_ID}" && "${GUANCE_RUM_GAME_APP_ID}" != "${GUANCE_RUM_APP_ID}" ]]; then
+            app_ids+=("${GUANCE_RUM_GAME_APP_ID}")
+          fi
+
+          if [[ "${#app_ids[@]}" -eq 0 ]]; then
+            echo "::error::GUANCE_OPENAPI_KEY is configured, so at least one of GUANCE_RUM_APP_ID or GUANCE_RUM_GAME_APP_ID must be set." >&2
+            exit 1
+          fi
+
+          for app_id in "${app_ids[@]}"; do
+            echo "Uploading SourceMap ${DF_SOURCEMAP_FILE} to appId=${app_id} env=${DF_ENV} version=${DF_VERSION}"
+            python3 scripts/upload-rum-sourcemap.py \
+              --endpoint "${DF_OPENAPI_ENDPOINT}" \
+              --app-id "${app_id}" \
+              --env "${DF_ENV}" \
+              --version "${DF_VERSION}" \
+              --need-cover "${DF_NEED_COVER}" \
+              --file "${DF_SOURCEMAP_FILE}"
+          done
